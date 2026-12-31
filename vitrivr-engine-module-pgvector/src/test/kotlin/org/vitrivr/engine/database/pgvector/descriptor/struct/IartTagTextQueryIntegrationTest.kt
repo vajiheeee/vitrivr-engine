@@ -42,7 +42,7 @@ import java.util.UUID
  * reach PostgreSQL. Only a fresh UUID-named schema is created and cleaned up.
  *
  * @author Vajihe Ansari
- * @version 1.0.0
+ * @version 1.0.1
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class IartTagTextQueryIntegrationTest {
@@ -99,7 +99,9 @@ class IartTagTextQueryIntegrationTest {
             tag(second, "ordinary tree", ICON, 0),
             tag(second, "ScUlPtUrE and ÉCOLE", ICON, 1),
             tag(third, "Abstract geometry", ICON, 0),
-            tag(metadataOnly, "ordinary object", ICON, 0, "abstract_plugin_metadata")
+            tag(metadataOnly, "ordinary object", ICON, 0, "abstract_plugin_metadata"),
+            tag(first, "filter-only", KAGGLE, 90, conceptType = "genre"),
+            tag(first, "filter-only", KAGGLE, 91, conceptType = "style")
         )
         assertTrue(connection.getDescriptorWriter(field).addAll(descriptors))
         reader = connection.getDescriptorReader(field)
@@ -211,16 +213,26 @@ class IartTagTextQueryIntegrationTest {
         assertThrows(IllegalArgumentException::class.java) { StructDescriptorTable(other).parse(IartTagTextQuery("example")) }
     }
 
+    @Test
+    fun conceptTypeMustMatchTheSameRow() {
+        assertEquals(1, reader.queryAndJoin(IartTagTextQuery("filter-only", KAGGLE, conceptType = "genre")).count())
+        assertEquals(1, reader.queryAndJoin(IartTagTextQuery("filter-only", KAGGLE, conceptType = "style")).count())
+        assertEquals(0, reader.queryAndJoin(IartTagTextQuery("filter-only", ICON, conceptType = "genre")).count())
+        assertEquals(3, reader.queryAndJoin(IartTagTextQuery("abstract", conceptType = "concept")).count())
+        assertEquals(0, reader.queryAndJoin(IartTagTextQuery("abstract", conceptType = "genre")).count())
+        assertEquals(0, reader.queryAndJoin(IartTagTextQuery("abstract", conceptType = "style")).count())
+    }
+
     private fun search(text: String, classifier: String? = null, limit: Int = 100): List<Retrieved> =
         reader.queryAndJoin(IartTagTextQuery(text, classifier, limit)).toList()
 
     private fun ids(text: String, classifier: String? = null, limit: Int = 100) = search(text, classifier, limit).map { it.id }
 
-    private fun tag(image: UUID, label: String, classifier: String, position: Int, plugin: String = "original_plugin") = IartLabelDescriptor(
+    private fun tag(image: UUID, label: String, classifier: String, position: Int, plugin: String = "original_plugin", conceptType: String = "concept") = IartLabelDescriptor(
         UUID.randomUUID(), image, mapOf(
             "label" to Value.Text(label), "confidence" to Value.Float(0.713579f),
             "classifier" to Value.String(classifier), "plugin" to Value.String(plugin),
-            "version" to Value.String("0.1"), "concept_type" to Value.String("concept"),
+            "version" to Value.String("0.1"), "concept_type" to Value.String(conceptType),
             "source_revision" to Value.String("4e918250230594c7c09f26ab96cd664b7a392870"),
             "position" to Value.Int(position)
         )
@@ -230,7 +242,7 @@ class IartTagTextQueryIntegrationTest {
      * Database-only analyser fixture; extraction is deliberately unavailable.
      *
      * @author Vajihe Ansari
-     * @version 1.0.0
+     * @version 1.0.1
      */
     private abstract class NoExtractionAnalyser<D : Descriptor<*>> : Analyser<ImageContent, D> {
         override val contentClasses = setOf(ImageContent::class)

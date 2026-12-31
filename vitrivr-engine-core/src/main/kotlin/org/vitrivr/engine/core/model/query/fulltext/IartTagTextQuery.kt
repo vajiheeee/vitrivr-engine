@@ -9,12 +9,13 @@ import org.vitrivr.engine.core.model.query.Query
  * is stored model output and is not interpreted as a text-search relevance score.
  *
  * @author Vajihe Ansari
- * @version 1.0.0
+ * @version 1.0.1
  */
 data class IartTagTextQuery(
     val text: String,
     val classifier: String? = null,
-    val limit: Int = DEFAULT_LIMIT
+    val limit: Int = DEFAULT_LIMIT,
+    val conceptType: String? = null
 ) : Query {
     companion object {
         const val DEFAULT_LIMIT = 100
@@ -23,6 +24,9 @@ data class IartTagTextQuery(
     }
 
     init {
+        if (conceptType != null && conceptType !in setOf("concept", "genre", "style")) {
+            throw InvalidIartTagQueryException("Unknown original iART concept_type: $conceptType")
+        }
         if (text.all { it.isWhitespace() || Character.isSpaceChar(it) || it == '\u0085' }) {
             throw InvalidIartTagQueryException("iART tag text must not be blank.")
         }

@@ -23,7 +23,7 @@ import java.util.UUID
  * Original iART classifiers with their own thresholds, label space and provenance.
  *
  * @author Vajihe Ansari
- * @version 1.0.0
+ * @version 1.0.1
  */
 class IartClassification : ExternalFesAnalyser<ContentElement<*>, IartLabelDescriptor>() {
     /* Text is accepted for retrieval only. Indexing continues to select images. */
@@ -74,7 +74,7 @@ class IartClassification : ExternalFesAnalyser<ContentElement<*>, IartLabelDescr
             ?: throw InvalidIartTagQueryException("iART tag search limit must be an integer.")
         val classifier = context[field.fieldName, "classifier"]
         validateClassifier(classifier)
-        return newRetrieverForQuery(field, IartTagTextQuery(text, classifier, limit), context)
+        return newRetrieverForQuery(field, IartTagTextQuery(text, classifier, limit, context[field.fieldName, "concept_type"]), context)
     }
 
     override fun newRetrieverForDescriptors(

@@ -25,7 +25,7 @@ import kotlin.reflect.full.primaryConstructor
  *
  * @author Ralph Gasser
  * @author Vajihe Ansari
- * @version 1.0.2
+ * @version 1.0.3
  */
 class StructDescriptorTable<D: StructDescriptor<*>>(field: Schema.Field<*, D> ): AbstractDescriptorTable<D>(field) {
 
@@ -139,6 +139,7 @@ class StructDescriptorTable<D: StructDescriptor<*>>(field: Schema.Field<*, D> ):
         }
         val label = this.valueColumns.single { it.name == "label" } as Column<String>
         val classifier = this.valueColumns.single { it.name == "classifier" } as Column<String>
+        val conceptType = this.valueColumns.single { it.name == "concept_type" } as Column<String>
         val position = this.valueColumns.single { it.name == "position" } as Column<Int>
         val predicate = Op.build {
             // strpos performs literal substring matching: %, _ and backslashes
@@ -146,7 +147,8 @@ class StructDescriptorTable<D: StructDescriptor<*>>(field: Schema.Field<*, D> ):
             val labelMatch = CustomFunction<Int>(
                 "strpos", IntegerColumnType(), label.lowerCase(), stringParam(query.text).lowerCase()
             ) greater 0
-            query.classifier?.let { labelMatch and (classifier eq it) } ?: labelMatch
+            val classified = query.classifier?.let { labelMatch and (classifier eq it) } ?: labelMatch
+            query.conceptType?.let { classified and (conceptType eq it) } ?: classified
         }
         val imageIds = this.select(this.retrievableId).where { predicate }
             .withDistinct()

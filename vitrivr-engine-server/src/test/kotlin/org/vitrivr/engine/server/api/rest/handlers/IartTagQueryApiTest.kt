@@ -38,7 +38,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  * Real HTTP handler/parser/analyser coverage with a controlled descriptor reader, not model inference or PostgreSQL.
  *
  * @author Vajihe Ansari
- * @version 1.0.0
+ * @version 1.0.1
  */
 class IartTagQueryApiTest {
     private lateinit var server: Javalin
@@ -168,6 +168,19 @@ class IartTagQueryApiTest {
         assertEquals(500, query("abstract", field = "missingfield").statusCode())
     }
 
+    @Test
+    fun `concept type filter reaches reader and invalid subject is rejected`() {
+        connection.tags.addAll(listOf(
+            tag(connection.tags.first().field!! as Schema.Field<*, IartLabelDescriptor>, 1, 200, "filter-only", "KaggleResnetClassifier", 0, 0.8f, "genre"),
+            tag(connection.tags.first().field!! as Schema.Field<*, IartLabelDescriptor>, 1, 201, "filter-only", "KaggleResnetClassifier", 1, 0.7f, "style")
+        ))
+        val response = query("filter-only", mapOf("concept_type" to "genre", "classifier" to "KaggleResnetClassifier"))
+        assertEquals(200, response.statusCode())
+        assertEquals("genre", connection.queries.single().conceptType)
+        assertEquals(1, results(response).single().jsonObject["tagMatches"]!!.jsonArray.size)
+        assertEquals(400, query("abstract", mapOf("concept_type" to "subject")).statusCode())
+    }
+
     private fun query(text: String, parameters: Map<String, String> = emptyMap(), field: String = "iarttags") = post(body(
         buildJsonObject { putJsonObject("text") { put("type", "TEXT"); put("data", text) } },
         mapOf("q" to "text"), parameters, field
@@ -191,10 +204,10 @@ class IartTagQueryApiTest {
 
     private fun results(response: HttpResponse<String>) = Json.parseToJsonElement(response.body()).jsonObject["retrievables"]!!.jsonArray
 
-    private fun tag(field: Schema.Field<*, IartLabelDescriptor>, image: Long, id: Long, label: String, classifier: String, position: Int, confidence: Float) = IartLabelDescriptor(
+    private fun tag(field: Schema.Field<*, IartLabelDescriptor>, image: Long, id: Long, label: String, classifier: String, position: Int, confidence: Float, conceptType: String = "concept") = IartLabelDescriptor(
         UUID(0, id), UUID(0, image), mapOf(
             "label" to Value.Text(label), "confidence" to Value.Float(confidence), "classifier" to Value.String(classifier),
-            "plugin" to Value.String("original-plugin"), "version" to Value.String("0.1"), "concept_type" to Value.String("concept"),
+            "plugin" to Value.String("original-plugin"), "version" to Value.String("0.1"), "concept_type" to Value.String(conceptType),
             "source_revision" to Value.String("original-revision"), "position" to Value.Int(position)
         ), field
     )
@@ -203,7 +216,7 @@ class IartTagQueryApiTest {
      * Controlled descriptor-reader fixture for HTTP query regression tests.
      *
      * @author Vajihe Ansari
-     * @version 1.0.0
+     * @version 1.0.1
      */
     private class StoredTagsConnection : AbstractConnection("test", BlackholeConnectionProvider()) {
         private val delegate = BlackholeConnection("test", BlackholeConnectionProvider())
@@ -220,7 +233,8 @@ class IartTagQueryApiTest {
                 check(query is IartTagTextQuery)
                 queries.add(query)
                 return tags.filter { it.label.value.contains(query.text, ignoreCase = true) &&
-                    (query.classifier == null || (it.values()["classifier"] as Value.String).value == query.classifier) }
+                    (query.classifier == null || (it.values()["classifier"] as Value.String).value == query.classifier) &&
+                    (query.conceptType == null || (it.values()["concept_type"] as Value.String).value == query.conceptType) }
                     .groupBy { it.retrievableId!! }.toSortedMap(compareBy { it.toString() })
                     .entries.take(query.limit).map { (id, matching) -> Retrieved(id, "SOURCE:IMAGE", descriptors = matching.toSet()) }.asSequence()
             }
